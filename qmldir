@@ -11,6 +11,7 @@ singleton Audio 1.0 Audio.qml
 singleton Net 1.0 Net.qml
 singleton Mullvad 1.0 Mullvad.qml
 singleton Pins 1.0 Pins.qml
+singleton CI 1.0 CI.qml
 singleton Keymap 1.0 Keymap.qml
 
 Bar 1.0 Bar.qml

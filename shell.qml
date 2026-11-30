@@ -327,6 +327,7 @@ ShellRoot {
                         + Theme.slotGap
                         + Theme.groupPad * 2
                         + Theme.groupGap * 2
+                        + CI.runs.length * rail.trayCell
 
                     // What the metrics block spends on air, whatever is in it.
                     // Theme.groupPad above and below, like every other group —
@@ -1040,6 +1041,61 @@ ShellRoot {
                         // was already the right size to press.
                         Group {
                             id: bottomGroup
+
+                            // CI runs he is watching (CI.qml), above the tray
+                            // and in the same 26px disc: a yellow spinner while
+                            // it builds, a green or red dot once it is done.
+                            // Left click opens the run, right click forgets it.
+                            Repeater {
+                                model: ScriptModel { values: CI.runs }
+                                Rectangle {
+                                    id: ciCell
+                                    required property var modelData
+                                    readonly property bool done: modelData.status === "completed"
+                                    Layout.alignment: Qt.AlignHCenter
+                                    implicitWidth: 26
+                                    implicitHeight: 26
+                                    radius: 13
+                                    color: ciMa.containsMouse ? Theme.line : Theme.bgAlt
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        visible: !ciCell.done
+                                        text: ""
+                                        color: Theme.warn
+                                        font.pixelSize: 14
+                                        RotationAnimation on rotation {
+                                            running: !ciCell.done
+                                            from: 0
+                                            to: 360
+                                            duration: 1000
+                                            loops: Animation.Infinite
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        anchors.centerIn: parent
+                                        visible: ciCell.done
+                                        width: 10
+                                        height: 10
+                                        radius: 5
+                                        color: ciCell.modelData.conclusion === "success" ? Theme.good
+                                            : ["cancelled", "skipped"].includes(ciCell.modelData.conclusion) ? Theme.dim
+                                            : Theme.bad
+                                    }
+
+                                    MouseArea {
+                                        id: ciMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                        onClicked: e => e.button === Qt.RightButton
+                                            ? CI.dismiss(ciCell.modelData)
+                                            : Qt.openUrlExternally(ciCell.modelData.url)
+                                    }
+                                }
+                            }
 
                             Repeater {
                                 // ScriptModel, not the bare array: binding a

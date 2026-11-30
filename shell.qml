@@ -1080,11 +1080,18 @@ ShellRoot {
                                         onPaint: {
                                             const g = getContext("2d");
                                             g.reset();
-                                            g.strokeStyle = c;
                                             g.lineWidth = 2;
+                                            // GitHub's in-progress mark: a
+                                            // faint full track and the arc
+                                            // over it, with only a small gap.
+                                            g.strokeStyle = Qt.alpha(c, 0.3);
+                                            g.beginPath();
+                                            g.arc(width / 2, height / 2, 9, 0, Math.PI * 2);
+                                            g.stroke();
+                                            g.strokeStyle = c;
                                             g.lineCap = "round";
                                             g.beginPath();
-                                            g.arc(width / 2, height / 2, 9, turn, turn + Math.PI * 1.5);
+                                            g.arc(width / 2, height / 2, 9, turn, turn + Math.PI * 1.65);
                                             g.stroke();
                                         }
                                         NumberAnimation on turn {

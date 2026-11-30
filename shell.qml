@@ -1063,16 +1063,20 @@ ShellRoot {
                                     radius: 13
                                     color: ciMa.containsMouse ? Theme.line : Theme.bgAlt
 
-                                    // Drawn, not a font glyph: a glyph's box is
-                                    // not square around its ink, so it wobbles
-                                    // as it turns.
+                                    // Drawn over the whole disc and never
+                                    // rotated: only the arc's angle moves. A
+                                    // turning font glyph wobbled (its box is not
+                                    // square around its ink), and a turning
+                                    // texture jitters at a fractional screen
+                                    // scale. Ring.qml draws its arcs this way.
                                     Canvas {
-                                        anchors.centerIn: parent
-                                        width: 20
-                                        height: 20
+                                        id: spin
+                                        anchors.fill: parent
                                         visible: ciCell.going
                                         property color c: Theme.warn
+                                        property real turn: 0
                                         onCChanged: requestPaint()
+                                        onTurnChanged: requestPaint()
                                         onPaint: {
                                             const g = getContext("2d");
                                             g.reset();
@@ -1080,24 +1084,30 @@ ShellRoot {
                                             g.lineWidth = 2;
                                             g.lineCap = "round";
                                             g.beginPath();
-                                            g.arc(10, 10, 8, 0, Math.PI * 1.5);
+                                            g.arc(width / 2, height / 2, 9, turn, turn + Math.PI * 1.5);
                                             g.stroke();
                                         }
-                                        RotationAnimation on rotation {
+                                        NumberAnimation on turn {
                                             running: ciCell.going
                                             from: 0
-                                            to: 360
+                                            to: Math.PI * 2
                                             duration: 1000
                                             loops: Animation.Infinite
                                         }
                                     }
+                                    // Centred by its ink, not its line box: the
+                                    // box carries the font's ascent and descent,
+                                    // which puts a digit visibly off the middle.
                                     Text {
-                                        anchors.centerIn: parent
+                                        id: count
                                         visible: ciCell.going
                                         text: ciCell.sub?.building ?? ""
                                         color: Theme.warn
-                                        font.pixelSize: 9
+                                        font.pixelSize: 10
                                         font.weight: Font.DemiBold
+                                        x: parent.width / 2 - ink.tightBoundingRect.x - ink.tightBoundingRect.width / 2
+                                        y: parent.height / 2 - baselineOffset - ink.tightBoundingRect.y - ink.tightBoundingRect.height / 2
+                                        TextMetrics { id: ink; font: count.font; text: count.text }
                                     }
 
                                     Rectangle {

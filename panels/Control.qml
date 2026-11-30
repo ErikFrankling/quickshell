@@ -74,7 +74,7 @@ ColumnLayout {
         Btn {
             glyph: ""
             active: root.page === "ci"
-            tint: CI.building ? Theme.warn : Theme.fg
+            tint: CI.busy ? Theme.warn : Theme.fg
             onClicked: root.page = "ci"
         }
 

@@ -4,101 +4,91 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 
-// GitHub Actions runs he asked to be told about. Each one is a disc on the rail:
-// a yellow spinner while it builds, then a green or red dot that stays until he
-// right-clicks it away.
+// The GitHub Actions of a repo, or one workflow in it, followed for good. Each
+// one is a disc on the rail: a yellow spinner with a count while runs are going,
+// and once none are, a dot in the colour of the newest finished run.
 //
-//   erikshell ipc call ci watch https://github.com/owner/repo/actions/runs/123
-//   erikshell ipc call ci watch owner/repo      the newest run of that repo
+//   erikshell ipc call ci watch Abloatai/coding "Deploy platform dev"
+//   erikshell ipc call ci watch owner/repo ""      every workflow
 //
-// Through the `gh` he is already signed into. GitHub has no push channel for a
-// desktop, so this polls, but only runs still building, every 30 s, one
-// `gh run view` (two API calls) each: about 240 requests an hour per build
-// against the 5000 an authenticated token gets, and nothing at all once
-// everything has finished.
+// Or from the GitHub tab behind the clock. Through the `gh` he is signed into.
+// GitHub has no push channel for a desktop, so this polls: one `gh run list`
+// per followed repo, every 20 s while something builds and every 60 s while
+// nothing does. About 60 to 180 requests an hour each, of the 5000 a token gets.
 Singleton {
     id: root
 
-    // { repo, id, title, url, status, conclusion }
-    property var runs: []
-    readonly property bool building: runs.some(r => r.status !== "completed")
+    // { repo, workflow, building, conclusion, url, title }
+    property var subs: []
+    readonly property bool busy: subs.some(s => s.building > 0)
 
-    function watch(target: string) {
-        const m = target.trim().match(/^(?:https:\/\/github\.com\/)?([\w.-]+\/[\w.-]+)(?:\/actions\/runs\/(\d+))?/);
-        if (!m)
+    function watch(repo: string, workflow: string) {
+        const m = repo.trim().match(/^(?:https:\/\/github\.com\/)?([\w.-]+\/[\w.-]+)/);
+        if (!m || root.subs.some(s => s.repo === m[1] && s.workflow === workflow))
             return;
-        if (m[2])
-            root.add(m[1], m[2]);
-        else {
-            latest.repo = m[1];
-            latest.running = true;
-        }
-    }
-
-    function add(repo, id) {
-        if (root.runs.some(r => r.repo === repo && r.id === id))
-            return;
-        root.set(root.runs.concat([{ repo, id, title: repo, url: `https://github.com/${repo}/actions/runs/${id}`, status: "queued", conclusion: "" }]));
+        root.set(root.subs.concat([{ repo: m[1], workflow, building: 0, conclusion: "", url: `https://github.com/${m[1]}/actions`, title: "" }]));
         poll.running = true;
     }
 
-    function dismiss(run) {
-        root.set(root.runs.filter(r => r !== run));
+    function dismiss(sub) {
+        root.set(root.subs.filter(s => s !== sub));
     }
 
-    // Copy and reassign, never mutate (see Pins), and keep the list on disk so
-    // a shell restart mid-build does not forget it.
+    function label(sub) {
+        return sub.workflow || sub.repo.split("/")[1];
+    }
+
+    // Copy and reassign, never mutate (see Pins). Only what to follow goes to
+    // disk; the state is read fresh on the next poll.
     function set(list) {
-        root.runs = list;
-        store.setText(JSON.stringify(list));
+        root.subs = list;
+        store.setText(JSON.stringify(list.map(s => ({ repo: s.repo, workflow: s.workflow }))));
     }
 
     IpcHandler {
         target: "ci"
-        function watch(target: string): void { root.watch(target); }
+        function watch(repo: string, workflow: string): void { root.watch(repo, workflow); }
     }
 
-    Process {
-        id: latest
-        property string repo
-        command: ["gh", "run", "list", "-R", repo, "-L", "1", "--json", "databaseId", "-q", ".[0].databaseId"]
-        stdout: StdioCollector {
-            onStreamFinished: if (text.trim()) root.add(latest.repo, text.trim())
-        }
-    }
-
-    // One line of JSON per unfinished run. Repo and id go in as arguments, not
-    // spliced into the script, since they arrive over IPC.
+    // One line per followed repo: repo, workflow, then the newest runs as JSON.
+    // Names go in as arguments, not spliced into the script.
     Process {
         id: poll
-        command: ["sh", "-c", 'while [ $# -gt 0 ]; do gh run view "$2" -R "$1" --json databaseId,status,conclusion,displayTitle,url -q ". + {repo: \\"$1\\"}" || true; shift 2; done', "sh"]
-            .concat(root.runs.filter(r => r.status !== "completed").reduce((a, r) => a.concat([r.repo, String(r.id)]), []))
+        command: ["sh", "-c", 'while [ $# -gt 0 ]; do printf "%s\\t%s\\t" "$1" "$2"; gh run list -R "$1" ${2:+-w "$2"} -L 20 --json status,conclusion,url,displayTitle || echo; shift 2; done', "sh"]
+            .concat(root.subs.reduce((a, s) => a.concat([s.repo, s.workflow]), []))
         stdout: SplitParser {
             onRead: line => {
-                let s;
+                const [repo, workflow, json] = line.split("\t");
+                let runs;
                 try {
-                    s = JSON.parse(line);
+                    runs = JSON.parse(json);
                 } catch (e) {
                     return;
                 }
-                const id = String(s.databaseId);
-                const old = root.runs.find(r => r.repo === s.repo && r.id === id);
+                const old = root.subs.find(s => s.repo === repo && s.workflow === workflow);
                 if (!old)
                     return;
-                if (old.status !== "completed" && s.status === "completed")
+                const going = runs.filter(r => r.status !== "completed");
+                const last = runs.find(r => r.status === "completed");
+                const sub = {
+                    repo, workflow,
+                    building: going.length,
+                    conclusion: last?.conclusion ?? "",
+                    url: (going[0] ?? last)?.url ?? old.url,
+                    title: (going[0] ?? last)?.displayTitle ?? ""
+                };
+                if (old.building > 0 && sub.building === 0)
                     Quickshell.execDetached(["notify-send", "-a", "erikshell",
-                        `CI ${s.conclusion}: ${s.repo}`, s.displayTitle]);
-                root.set(root.runs.map(r => r === old
-                    ? { repo: s.repo, id, title: s.displayTitle, url: s.url, status: s.status, conclusion: s.conclusion }
-                    : r));
+                        `${root.label(sub)}: ${sub.conclusion}`, sub.title]);
+                root.subs = root.subs.map(s => s === old ? sub : s);
             }
         }
     }
 
     Timer {
-        interval: 30000
+        interval: root.busy ? 20000 : 60000
         repeat: true
-        running: root.building
+        running: root.subs.length > 0
         onTriggered: poll.running = true
     }
 
@@ -109,9 +99,9 @@ Singleton {
         printErrors: false
         onLoaded: {
             try {
-                root.runs = JSON.parse(text());
+                root.subs = JSON.parse(text()).map(s => ({ repo: s.repo, workflow: s.workflow, building: 0, conclusion: "", url: `https://github.com/${s.repo}/actions`, title: "" }));
             } catch (e) {}
-            poll.running = root.building;
+            poll.running = true;
         }
     }
 }

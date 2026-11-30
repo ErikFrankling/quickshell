@@ -328,7 +328,7 @@ ShellRoot {
                         + Theme.slotGap
                         + Theme.groupPad * 2
                         + Theme.groupGap * 2
-                        + CI.runs.length * rail.trayCell
+                        + CI.subs.length * rail.trayCell
 
                     // What the metrics block spends on air, whatever is in it.
                     // Theme.groupPad above and below, like every other group —
@@ -1043,16 +1043,20 @@ ShellRoot {
                         Group {
                             id: bottomGroup
 
-                            // CI runs he is watching (CI.qml), above the tray
-                            // and in the same 26px disc: a yellow spinner while
-                            // it builds, a green or red dot once it is done.
-                            // Left click opens the run, right click forgets it.
+                            // Repos and workflows he follows (CI.qml), above
+                            // the tray and in the same 26px disc: a yellow
+                            // spinner with the number of runs going, and once
+                            // none are, a dot the colour of the newest finished
+                            // one. Left click opens that run, right click
+                            // unfollows. A count model, not the list itself,
+                            // so a poll does not rebuild the spinners.
                             Repeater {
-                                model: ScriptModel { values: CI.runs }
+                                model: CI.subs.length
                                 Rectangle {
                                     id: ciCell
-                                    required property var modelData
-                                    readonly property bool done: modelData.status === "completed"
+                                    required property int index
+                                    readonly property var sub: CI.subs[index]
+                                    readonly property bool going: (sub?.building ?? 0) > 0
                                     Layout.alignment: Qt.AlignHCenter
                                     implicitWidth: 26
                                     implicitHeight: 26
@@ -1061,27 +1065,35 @@ ShellRoot {
 
                                     Text {
                                         anchors.centerIn: parent
-                                        visible: !ciCell.done
+                                        visible: ciCell.going
                                         text: ""
                                         color: Theme.warn
-                                        font.pixelSize: 14
+                                        font.pixelSize: 20
                                         RotationAnimation on rotation {
-                                            running: !ciCell.done
+                                            running: ciCell.going
                                             from: 0
                                             to: 360
                                             duration: 1000
                                             loops: Animation.Infinite
                                         }
                                     }
+                                    Text {
+                                        anchors.centerIn: parent
+                                        visible: ciCell.going
+                                        text: ciCell.sub?.building ?? ""
+                                        color: Theme.warn
+                                        font.pixelSize: 9
+                                        font.weight: Font.DemiBold
+                                    }
 
                                     Rectangle {
                                         anchors.centerIn: parent
-                                        visible: ciCell.done
+                                        visible: !ciCell.going
                                         width: 10
                                         height: 10
                                         radius: 5
-                                        color: ciCell.modelData.conclusion === "success" ? Theme.good
-                                            : ["cancelled", "skipped"].includes(ciCell.modelData.conclusion) ? Theme.dim
+                                        color: ciCell.sub?.conclusion === "success" ? Theme.good
+                                            : ["", "cancelled", "skipped"].includes(ciCell.sub?.conclusion ?? "") ? Theme.dim
                                             : Theme.bad
                                     }
 
@@ -1092,8 +1104,8 @@ ShellRoot {
                                         cursorShape: Qt.PointingHandCursor
                                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                                         onClicked: e => e.button === Qt.RightButton
-                                            ? CI.dismiss(ciCell.modelData)
-                                            : Qt.openUrlExternally(ciCell.modelData.url)
+                                            ? CI.dismiss(ciCell.sub)
+                                            : Qt.openUrlExternally(ciCell.sub.url)
                                     }
                                 }
                             }

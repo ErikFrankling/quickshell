@@ -71,6 +71,12 @@ ColumnLayout {
             tint: Theme.fg
             onClicked: root.page = "tray"
         }
+        Btn {
+            glyph: ""
+            active: root.page === "ci"
+            tint: CI.building ? Theme.warn : Theme.fg
+            onClicked: root.page = "ci"
+        }
 
         Item { Layout.fillWidth: true }
 
@@ -115,13 +121,15 @@ ColumnLayout {
         // stop.
         Layout.preferredHeight: item ? item.implicitHeight : 0
         sourceComponent: root.page === "audio" ? cAudio
-            : root.page === "tray" ? cTray : cNotifs
+            : root.page === "tray" ? cTray
+            : root.page === "ci" ? cCi : cNotifs
     }
 
     // Qualified: this directory and the one above it both have an Audio, and
     // only one of them is the pipewire singleton.
     Component { id: cNotifs; Pages.NotifCenter {} }
     Component { id: cAudio; Pages.Audio {} }
+    Component { id: cCi; Pages.Ci {} }
     Component {
         id: cTray
         Pages.Widgets {

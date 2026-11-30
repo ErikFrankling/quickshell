@@ -12,6 +12,7 @@ Rectangle {
     property string label: ""
     property string value: ""
     property bool on: false
+    property color tint: Theme.dim
 
     readonly property bool hovering: ma.containsMouse
 
@@ -32,7 +33,7 @@ Rectangle {
 
         Text {
             text: root.glyph
-            color: root.on ? Theme.accent : Theme.dim
+            color: root.on ? Theme.accent : root.tint
             font.pixelSize: 14
         }
         Text {

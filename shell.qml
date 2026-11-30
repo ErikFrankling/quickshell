@@ -188,6 +188,7 @@ ShellRoot {
                     function bluetooth(): void { win.openAt(null, "bluetooth"); }
                     function player(): void { win.openAt(null, "player"); }
                     function control(): void { win.openAt(null, "control"); }
+                    function ci(): void { win.controlPage = "ci"; win.openAt(null, "control"); }
                     function power(): void { powerWin.show(win.screen); }
                     function close(): void { win.page = ""; powerWin.hide(); }
                 }

@@ -1063,12 +1063,26 @@ ShellRoot {
                                     radius: 13
                                     color: ciMa.containsMouse ? Theme.line : Theme.bgAlt
 
-                                    Text {
+                                    // Drawn, not a font glyph: a glyph's box is
+                                    // not square around its ink, so it wobbles
+                                    // as it turns.
+                                    Canvas {
                                         anchors.centerIn: parent
+                                        width: 20
+                                        height: 20
                                         visible: ciCell.going
-                                        text: ""
-                                        color: Theme.warn
-                                        font.pixelSize: 20
+                                        property color c: Theme.warn
+                                        onCChanged: requestPaint()
+                                        onPaint: {
+                                            const g = getContext("2d");
+                                            g.reset();
+                                            g.strokeStyle = c;
+                                            g.lineWidth = 2;
+                                            g.lineCap = "round";
+                                            g.beginPath();
+                                            g.arc(10, 10, 8, 0, Math.PI * 1.5);
+                                            g.stroke();
+                                        }
                                         RotationAnimation on rotation {
                                             running: ciCell.going
                                             from: 0
